@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Steppe kangers</title>
+
+<style>
+* {
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+}
+
+/* BODY */
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at top, #0f0f0f, #050505);
+  color: #e5e5e5;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* BACKGROUND GLOW */
+body::before {
+  content:"";
+  position:fixed;
+  width:600px;
+  height:600px;
+  background: radial-gradient(circle, rgba(255,0,60,0.15), transparent);
+  top:-100px;
+  left:-100px;
+  filter:blur(120px);
+}
+
+/* TITLE */
+h1 {
+  font-size:42px;
+  text-align:center;
+  margin:30px 0;
+  background: linear-gradient(90deg, #ff004c, #ff6a00);
+  -webkit-background-clip:text;
+  color:transparent;
+}
+
+/* CONTAINER */
+.container {
+  max-width:1100px;
+  margin:auto;
+  padding:20px;
+}
+
+/* GLASS PANEL */
+.panel {
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(12px);
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:20px;
+  padding:20px;
+  margin-bottom:25px;
+  box-shadow: 0 0 40px rgba(255,0,60,0.08);
+  transition:0.3s;
+}
+
+.panel:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0 60px rgba(255,0,60,0.2);
+}
+
+/* BUTTON */
+button {
+  padding:12px 20px;
+  border:none;
+  border-radius:10px;
+  background: linear-gradient(90deg,#ff003c,#ff5e00);
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+  transition:0.2s;
+}
+
+button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 15px rgba(255,0,60,0.6);
+}
+
+/* FILE BUTTON */
+#uploadBtn {
+  width:100%;
+  font-size:16px;
+}
+
+/* CANVAS */
+
+
+/* DROPDOWNS */
+select {
+  width:100%;
+  padding:10px;
+  margin-top:5px;
+  margin-bottom:15px;
+  background:#111;
+  color:#fff;
+  border:1px solid #333;
+  border-radius:8px;
+}
+
+/* RESULT PANEL */
+#result {
+  line-height:1.6;
+}
+
+/* COLOR BOX */
+#colorBox {
+  width:100px;
+  height:100px;
+  border-radius:12px;
+  margin:20px auto;
+  border:2px solid #444;
+}
+
+/* GRID */
+.grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:20px;
+}
+
+/* MOBILE */
+@media(max-width:768px){
+  .grid {
+    grid-template-columns:1fr;
+  }
+}
+
+/* SMALL TEXT */
+h3 {
+  margin-top:15px;
+  margin-bottom:10px;
+  color:#ff4d4d;
+}
+</style>
+</head>
+
+<body>
+  <h1>Are you aryan (jaat)</h1>
+
+<div class="container">
+
+  <!-- UPLOAD PANEL -->
+  <div class="panel">
+    <button id="uploadBtn">Upload Face Scan</button>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <p id="instructions">Upload image to begin analysis</p>
+    <img id="preview" style="display:none;">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <!-- TRAITS PANEL -->
+  <div class="panel grid">
+
+    <div>
+      <h3>Eye Color</h3>
+      <select id="eyeInput">
+        <option>Dark Brown</option>
+        <option>Light Brown</option>
+        <option>Hazel</option>
+        <option>Green</option>
+        <option>Blue</option>
+      </select>
+    </div>
+
+    <div>
+      <h3>Hair Color</h3>
+      <select id="hairInput">
+        <option>Black</option>
+        <option>Dark Brown</option>
+        <option>Light Brown</option>
+        <option>Blonde</option>
+        <option>Red</option>
+      </select>
+    </div>
+
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="panel">
+    <button id="undoBtn">Undo</button>
+    <button id="resetBtn">Reset</button>
+    <button id="calcBtn">Run Full Analysis</button>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="panel">
+    <div id="result"></div>
+    <div id="colorBox"></div>
+  </div>
+
+</div>
+
+</body>
+<script>
+
+// ─────────────────────────────
+// GLOBALS
+// ─────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const preview = document.getElementById('preview');
+const instructions = document.getElementById('instructions');
+const result = document.getElementById('result');
+const colorBox = document.getElementById('colorBox');
+
+const fileInput = document.getElementById('fileInput');
+const uploadBtn = document.getElementById('uploadBtn');
+const undoBtn = document.getElementById('undoBtn');
+const resetBtn = document.getElementById('resetBtn');
+const calcBtn = document.getElementById('calcBtn');
+const eyeInput = document.getElementById("eyeInput");
+const hairInput = document.getElementById("hairInput");
+
+let points = [];
+let currentMarker = 0;
+
+// ─────────────────────────────
+// FULL 39 POINT LABELS
+// ─────────────────────────────
+const markerLabels = [
+"Chin","Left cheekbone","Right cheekbone","Glabella",
+"Subnasale","Left iris","Right iris",
+"Left eye outer","Left eye inner",
+"Right eye outer","Right eye inner",
+"Upper lip","Philtrum top",
+"Left brow top","Right brow top",
+"Nose tip","Mouth left","Mouth right",
+"Left upper eyelid","Left lower eyelid",
+"Right upper eyelid","Right lower eyelid",
+"Left nostril","Right nostril",
+"Jaw left","Jaw right",
+"Nose bridge",
+"Cheek hollow L","Cheek hollow R",
+"Forehead center",
+"Ear L","Ear R",
+"Lip mid L","Lip mid R",
+"Brow bottom L","Brow bottom R",
+"Hairline",
+"Chin left","Chin right"
+];
+
+// ─────────────────────────────
+// HELPERS
+// ─────────────────────────────
+function distance(a,b){
+  return Math.hypot(b.x-a.x,b.y-a.y);
+}
+
+function degrees(r){
+  return r*(180/Math.PI);
+}
+
+// ─────────────────────────────
+// DRAW POINTS
+// ─────────────────────────────
+function redrawCanvas(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(preview,0,0);
+
+  points.forEach((p,i)=>{
+    ctx.fillStyle="red";
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,5,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="lime";
+    ctx.fillText(i+1,p.x+6,p.y-6);
+  });
+}
+
+// ─────────────────────────────
+// IMAGE UPLOAD (FIXED)
+// ─────────────────────────────
+uploadBtn.onclick = ()=>fileInput.click();
+
+fileInput.onchange = e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = ev=>{
+    preview.src = ev.target.result;
+
+    preview.onload = ()=>{
+      canvas.width = preview.naturalWidth;
+      canvas.height = preview.naturalHeight;
+
+      ctx.drawImage(preview,0,0);
+
+      points=[];
+      currentMarker=0;
+
+      instructions.innerText = "Click point 1: "+markerLabels[0];
+    };
+  };
+
+  reader.readAsDataURL(file);
+};
+
+// ─────────────────────────────
+// CLICK TO PLACE POINT
+// ─────────────────────────────
+canvas.onclick = e=>{
+  if(currentMarker >= markerLabels.length) return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+  points.push({x,y});
+  currentMarker++;
+
+  redrawCanvas();
+
+  if(currentMarker < markerLabels.length){
+    instructions.innerText = "Next: "+markerLabels[currentMarker];
+  } else {
+    instructions.innerText = "All 39 points placed";
+  }
+};
+
+// ─────────────────────────────
+// UNDO
+// ─────────────────────────────
+undoBtn.onclick = ()=>{
+  if(points.length>0){
+    points.pop();
+    currentMarker--;
+    redrawCanvas();
+  }
+};
+
+// ─────────────────────────────
+// RESET
+// ─────────────────────────────
+resetBtn.onclick = ()=>{
+  points=[];
+  currentMarker=0;
+  redrawCanvas();
+};
+
+// ─────────────────────────────
+// PART 2 CONTINUES BELOW
+// ─────────────────────────────
+// ─────────────────────────────────────────────
+// IDEAL RANGES (FULL — NOT REDUCED)
+// ─────────────────────────────────────────────
+const idealRanges = {
+  FWHR:{min:1.871,max:1.95},
+  midface:{min:0.85,max:0.98},
+  ESR:{min:0.40,max:0.55},
+  chinPhil:{min:4,max:5},
+  canthalTilt:{min:89,max:96},
+  eyeAspect:{min:1.55,max:2.2},
+  lowerThirdPct:{min:40,max:45},
+  cheekboneRatio:{min:1,max:1.15},
+  intercanthalRatio:{min:2.7,max:3.4},
+  eyeToFaceWidth:{min:0.22,max:0.28},
+  noseToFaceWidth:{min:0.20,max:0.26},
+  mouthToFaceWidth:{min:0.37,max:0.5},
+  jawToCheekbone:{min:0.80,max:0.95},
+  philtrumRatio:{min:0.25,max:0.35},
+  lipHeightRatio:{min:0.18,max:0.30},
+  eyeSpacingRatio:{min:0.40,max:0.51},
+  chinHeightRatio:{min:0.35,max:0.45},
+  symmetry:{min:0.0,max:0.03},
+  earFlareRatio:{min:1.05,max:1.20},
+  browThicknessRatio:{min:0.045,max:0.15},
+  browEyeRatio:{min:0.20,max:0.30},
+  noseProjectionRatio:{min:0.20,max:0.30},
+  mandibleAngleRatio:{min:0.65,max:0.85},
+  lowerFaceWidthRatio:{min:0.80,max:0.95},
+  foreheadHeightRatio:{min:0.40,max:0.55},
+  browSymmetryRatio:{min:0.0,max:0.02},
+  eyeVerticalRatio:{min:0.45,max:0.65},
+  noseLengthRatio:{min:0.25,max:0.35},
+  mouthHeightRatio:{min:0.08,max:0.15},
+  cupidBowRatio:{min:0.02,max:0.06},
+  infraorbitalRatio:{min:0.40,max:0.55},
+  cheekHollowRatio:{min:0.30,max:0.40},
+  chinWidthRatio:{min:0.20,max:0.35},
+  compactnessRatio:{min:0.85,max:1.05},
+  eyeTiltSymmetryRatio:{min:160,max:175},
+  jawCurveRatio:{min:0.60,max:0.75},
+  orbitalWidthRatio:{min:0.22,max:0.30},
+  browRidgeRatio:{min:0.49,max:0.55}
+};
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+function strictRangeScore(val,min,max){
+  if(val < min || val > max) return 0;
+  const mid=(min+max)/2;
+  return 1 - Math.abs(val-mid)/((max-min)/2);
+}
+
+// ─────────────────────────────────────────────
+// FULL RATIO CALCULATION (ALL)
+// ─────────────────────────────────────────────
+function calculateCoreRatios(){
+
+  if(points.length < 39){
+    instructions.innerText="Place all 39 points";
+    return null;
+  }
+
+  try {
+
+    const chin = points[0];
+    const leftZyg = points[1];
+    const rightZyg = points[2];
+    const glabella = points[3];
+    const subnasale = points[4];
+    const leftIris = points[5];
+    const rightIris = points[6];
+
+    const upperLip = points[11];
+    const philtrumTop = points[12];
+
+    const bizygomatic = distance(leftZyg,rightZyg);
+    const ipd = distance(leftIris,rightIris);
+
+    const midfaceHeight = Math.abs(upperLip.y - glabella.y) || 1;
+    const lowerThirdHeight = Math.abs(chin.y - upperLip.y) || 1;
+    const totalHeight = Math.abs(chin.y - glabella.y) || 1;
+
+    // ───── CORE ─────
+    const FWHR = bizygomatic / midfaceHeight;
+    const midface = ipd / midfaceHeight;
+    const ESR = ipd / bizygomatic;
+    const chinPhil = lowerThirdHeight / (Math.abs(upperLip.y - philtrumTop.y) || 1);
+
+    // ───── EYES ─────
+    const leftTilt = Math.atan2(points[7].y - points[8].y, points[7].x - points[8].x);
+    const rightTilt = Math.atan2(points[9].y - points[10].y, points[9].x - points[10].x);
+    let canthalTilt = degrees((leftTilt + rightTilt)/2);
+    if(canthalTilt < 0) canthalTilt += 180;
+
+    const eyeWidth = (distance(points[7],points[8]) + distance(points[9],points[10]))/2;
+    const eyeHeight = (distance(points[18],points[19]) + distance(points[20],points[21]))/2;
+
+    const eyeAspect = eyeWidth / (eyeHeight || 1);
+
+    // ───── STRUCTURE ─────
+    const lowerThirdPct = (lowerThirdHeight / totalHeight)*100;
+    const cheekboneRatio = bizygomatic / totalHeight;
+
+    const intercanthal = distance(points[8],points[10]);
+
+    const mouthWidth = distance(points[16],points[17]);
+    const noseWidth = distance(points[22],points[23]);
+    const jawWidth = distance(points[24],points[25]);
+
+    const intercanthalRatio = intercanthal / eyeWidth;
+    const eyeToFaceWidth = eyeWidth / bizygomatic;
+    const noseToFaceWidth = noseWidth / bizygomatic;
+    const mouthToFaceWidth = mouthWidth / bizygomatic;
+    const jawToCheekbone = jawWidth / bizygomatic;
+
+    const philtrumRatio = distance(philtrumTop,upperLip) / lowerThirdHeight;
+    const lipHeightRatio = distance(points[32],points[33]) / mouthWidth;
+
+    const eyeSpacingRatio = intercanthal / bizygomatic;
+    const chinHeightRatio = lowerThirdHeight / totalHeight;
+
+    const symmetry = Math.abs(
+      distance(leftZyg,glabella) - distance(rightZyg,glabella)
+    ) / bizygomatic;
+
+    // ───── EXTRA ─────
+    const earFlareRatio = distance(points[30],points[31]) / bizygomatic;
+    const browThicknessRatio = (distance(points[13],points[34]) + distance(points[14],points[35]))/2 / totalHeight;
+    const browEyeRatio = (distance(points[13],points[18]) + distance(points[14],points[20]))/2 / totalHeight;
+    const noseProjectionRatio = distance(points[15],points[26]) / totalHeight;
+    const lowerFaceWidthRatio = jawWidth / bizygomatic;
+    const foreheadHeightRatio = distance(points[36],glabella) / totalHeight;
+    const browSymmetryRatio = Math.abs(points[13].y - points[14].y) / totalHeight;
+
+    const eyeVerticalRatio = eyeHeight / eyeWidth;
+    const noseLengthRatio = distance(points[26],subnasale) / totalHeight;
+    const mouthHeightRatio = distance(points[11],points[32]) / totalHeight;
+    const cupidBowRatio = distance(points[12],points[11]) / totalHeight;
+
+    const infraorbitalRatio = (distance(points[27],points[18]) + distance(points[28],points[20]))/2 / totalHeight;
+    const cheekHollowRatio = (distance(points[27],leftZyg) + distance(points[28],rightZyg))/2 / totalHeight;
+
+    const chinWidthRatio = distance(points[37],points[38]) / bizygomatic;
+    const compactnessRatio = bizygomatic / totalHeight;
+
+    const eyeTiltSymmetryRatio = Math.abs(degrees(leftTilt) - degrees(rightTilt));
+    const jawCurveRatio = distance(points[24],chin) / distance(points[24],points[25]);
+
+    const orbitalWidthRatio = eyeWidth / bizygomatic;
+    const browRidgeRatio = (distance(points[13],points[26]) + distance(points[14],points[26]))/2 / totalHeight;
+
+    return {
+      FWHR, midface, ESR, chinPhil, canthalTilt, eyeAspect,
+      lowerThirdPct, cheekboneRatio, intercanthalRatio,
+      eyeToFaceWidth, noseToFaceWidth, mouthToFaceWidth,
+      jawToCheekbone, philtrumRatio, lipHeightRatio,
+      eyeSpacingRatio, chinHeightRatio, symmetry,
+      earFlareRatio, browThicknessRatio, browEyeRatio,
+      noseProjectionRatio, lowerFaceWidthRatio,
+      foreheadHeightRatio, browSymmetryRatio,
+      eyeVerticalRatio, noseLengthRatio, mouthHeightRatio,
+      cupidBowRatio, infraorbitalRatio, cheekHollowRatio,
+      chinWidthRatio, compactnessRatio,
+      eyeTiltSymmetryRatio, jawCurveRatio,
+      orbitalWidthRatio, browRidgeRatio
+    };
+
+  } catch(err){
+    console.error(err);
+    instructions.innerText="Ratio error";
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────────
+// HARMONY / DIMORPHISM / ANGULARITY (FULL)
+// ─────────────────────────────────────────────
+function calculateHarmony(v){
+  let total=0,count=0;
+  for(let k in v){
+    if(!idealRanges[k]) continue;
+    const r=idealRanges[k];
+    const mid=(r.min+r.max)/2;
+    const dev=(v[k]-mid)/((r.max-r.min)/2);
+    total+=Math.exp(-dev*dev);
+    count++;
+  }
+  return count?(total/count)*10:0;
+}
+
+function calculateDimorphism(v){
+  let total=0,count=0;
+  for(let k in v){
+    if(!idealRanges[k]) continue;
+    const r=idealRanges[k];
+    const mid=(r.min+r.max)/2;
+    const dev=Math.abs(v[k]-mid);
+    total+=1/(1+dev);
+    count++;
+  }
+  return count?(total/count)*10:0;
+}
+
+function calculateAngularity(v){
+  let total=0,count=0;
+  for(let k in v){
+    if(!idealRanges[k]) continue;
+    const r=idealRanges[k];
+    const mid=(r.min+r.max)/2;
+    let norm=(v[k]-mid)/((r.max-r.min)/2);
+    norm=Math.max(-1,Math.min(1,norm));
+    norm=(norm+1)/2;
+    total+=norm;
+    count++;
+  }
+  return count?(total/count)*10:0;
+}
+
+// ─────────────────────────────────────────────
+// FINAL SCORE
+// ─────────────────────────────────────────────
+function calculateScore(v){
+  let total=0,count=0;
+
+  for(let k in v){
+    if(!idealRanges[k]) continue;
+    const r=idealRanges[k];
+    total += strictRangeScore(v[k],r.min,r.max);
+    count++;
+  }
+
+  let raw = count ? total/count : 0;
+
+  let final = 1.2 + raw * 7.5;
+  final = Math.max(1,Math.min(9.5,final));
+
+  return final.toFixed(2);
+}
+
+// ─────────────────────────────────────────────
+// PART 3 NEXT
+// ─────────────────────────────────────────────
+
+// ─────────────────────────────────────────────
+// FULL RACE AVERAGES (EXPANDED — YOUR STYLE)
+// ─────────────────────────────────────────────
+const raceAverages = {
+
+"steppe":{
+ FWHR: 1.8308967529400397,
+ midface: 0.8482590825298825,
+ ESR: 0.463302521656535,
+ chinPhil: 3.6222222222222205,
+ canthalTilt: 91.04161267815228,
+ eyeAspect: 2.142295865437781,
+ lowerThirdPct: 42.11886304909561,
+ cheekboneRatio: 1.059743856998886,
+ intercanthalRatio: 3.1620634785219304,
+ eyeToFaceWidth: 0.21745853099097445,
+ noseToFaceWidth: 0.2267618294799924,
+ mouthToFaceWidth: 0.38772024880985184,
+ jawToCheekbone: 0.985084964431849,
+ philtrumRatio: 0.276346149009056,
+ lipHeightRatio: 0.13206502428827027,
+ eyeSpacingRatio: 0.6876176789395896,
+ chinHeightRatio: 0.4211886304909561,
+ symmetry: 0.04492979716123539,
+ earFlareRatio: 1.2338396498169264,
+ browThicknessRatio: 0.04717087772165943,
+ browEyeRatio: 0.14695316693540594,
+ noseProjectionRatio: 0.3000199174643046,
+ lowerFaceWidthRatio: 0.985084964431849,
+ foreheadHeightRatio: 0.44729720723802086,
+ browSymmetryRatio: 0,
+ eyeVerticalRatio: 0.2300167422166428,
+ noseLengthRatio: 0.43934487956266216,
+ mouthHeightRatio: 0.025839726429381725,
+ cupidBowRatio: 0.116393856042574,
+ infraorbitalRatio: 0.6569406947544608,
+ cheekHollowRatio: 0.495793462323962,
+ chinWidthRatio: 0.14873625374494118,
+ compactnessRatio: 1.059743856998886,
+ eyeTiltSymmetryRatio: 172.88301032329449,
+ jawCurveRatio: 0.7338225601900308,
+ orbitalWidthRatio: 0.21745853099097445,
+ browRidgeRatio: 0.37807409495944927,
+ skinMin: 140,
+  skinMax: 150,
+ 
+  eye:"Hazel",
+  eye:"Green",
+eye:"Blue",
+  hair:"Dark Brown",
+   hair:"Light Brown",
+    hair:"Blonde"
+},
+"Zagros":{
+ESR:0.4691,FWHR:1.6577,browEyeRatio:0.1326,browRidgeRatio:0.3616,
+cheekHollowRatio:0.4326,cheekboneRatio:1.0108,chinHeightRatio:0.3902,
+chinPhil:3.78,chinWidthRatio:0.1287,eyeAspect:1.5098,
+eyeSpacingRatio:0.6836,eyeToFaceWidth:0.2158,eyeVerticalRatio:0.3673,
+foreheadHeightRatio:0.4760,intercanthalRatio:3.16,
+jawCurveRatio:0.7649,jawToCheekbone:0.9464,
+lipHeightRatio:0.1313,lowerThirdPct:39.02,
+midface:0.7777,mouthToFaceWidth:0.4101,
+noseLengthRatio:0.4683,noseProjectionRatio:0.3248,
+noseToFaceWidth:0.2415,orbitalWidthRatio:0.2158,
+philtrumRatio:0.2639,symmetry:0.0274,
+ skinMin: 130,
+  skinMax: 140,
+  eye:"Light Brown",
+  eye:"Dark Brown",
+   hair:"Dark Brown",
+     hair:"Light Brown"
+},
+"AASI":{
+  FWHR: 1.9857192217212543,
+ midface: 0.938135123752687,
+ ESR: 0.47244097427807336,
+ chinPhil: 4.200000000000004,
+ canthalTilt: 89.10772002348392,
+ eyeAspect: 1.6548479963188973,
+ lowerThirdPct: 44.44444444444444,
+ cheekboneRatio: 1.103177345400697,
+ intercanthalRatio: 3.1038162786235803,
+ eyeToFaceWidth: 0.2233070228173037,
+ noseToFaceWidth: 0.22303191025199906,
+ mouthToFaceWidth: 0.36223317612863576,
+ jawToCheekbone: 0.9568355477087551,
+ philtrumRatio: 0.23994811398876845,
+ lipHeightRatio: 0.1522644654155316,
+ eyeSpacingRatio: 0.6931039725513144,
+ chinHeightRatio: 0.4444444444444444,
+ symmetry: 0.004074292064895957,
+ earFlareRatio: 1.1657009128676945,
+ browThicknessRatio: 0.049802370263079154,
+ browEyeRatio: 0.15213552465688457,
+ noseProjectionRatio: 0.23709609615998917,
+ lowerFaceWidthRatio: 0.9568355477087551,
+ foreheadHeightRatio: 0.44970463543946176,
+ browSymmetryRatio: 0.00793650793650794,
+ eyeVerticalRatio: 0.3065058059339904,
+ noseLengthRatio: 0.4117762184262097,
+ mouthHeightRatio: 0.029676574293026364,
+ cupidBowRatio: 0.10664360621723042,
+ infraorbitalRatio: 0.6725465211060063,
+ cheekHollowRatio: 0.4758235732728175,
+ chinWidthRatio: 0.08662918582682055,
+ compactnessRatio: 1.103177345400697,
+ eyeTiltSymmetryRatio: 174.48004871415336,
+ jawCurveRatio: 0.7046203901353597,
+ orbitalWidthRatio: 0.2233070228173037,
+ browRidgeRatio: 0.3904107415588126,
+ skinMin: 90,
+  skinMax: 120,
+  eye:"Dark Brown", hair:"Black"
+},
+
+
+};
+
+// ─────────────────────────────────────────────
+// RACE MATCH
+// ─────────────────────────────────────────────
+function getClosestRace(values, skin){
+
+  let best = {name:"Unknown", dist:Infinity};
+
+  for(let race in raceAverages){
+
+    let dist=0,count=0;
+
+    // ─── RATIO DISTANCE ───
+    for(let key in values){
+      if(raceAverages[race][key] !== undefined){
+        dist += Math.abs(values[key] - raceAverages[race][key]);
+        count++;
+      }
+    }
+
+    dist = count ? dist/count : Infinity;
+
+    // ─── SKIN PENALTY ───
+    const skinMin = raceAverages[race].skinMin;
+    const skinMax = raceAverages[race].skinMax;
+
+    if(skinMin !== undefined && skinMax !== undefined){
+
+      if(skin.luminance < skinMin || skin.luminance > skinMax){
+        // punish mismatch HARD
+        dist += 0.2;
+      } else {
+        // reward match slightly
+        dist -= 0.05;
+      }
+
+    }
+    // ─── EYE MATCH ───
+if(raceAverages[race].eye){
+  if(raceAverages[race].eye !== eyeInput.value){
+    dist += 0.15; // penalty
+  } else {
+    dist -= 0.05; // reward
+  }
+}
+
+// ─── HAIR MATCH ───
+if(raceAverages[race].hair){
+  if(raceAverages[race].hair !== hairInput.value){
+    dist += 0.15;
+  } else {
+    dist -= 0.05;
+  }
+}
+
+    if(dist < best.dist){
+      best = {name:race, dist:dist.toFixed(3)};
+    }
+  }
+
+  return best;
+}
+function getRaceMixture(values, skin){
+
+  let scores = {};
+
+  for(let race in raceAverages){
+
+    let dist = 0;
+    let count = 0;
+
+    for(let key in values){
+      if(raceAverages[race][key] !== undefined){
+        dist += Math.abs(values[key] - raceAverages[race][key]);
+        count++;
+      }
+    }
+
+    dist = count ? dist/count : 999;
+
+    // ─── SKIN EFFECT ───
+    const skinMin = raceAverages[race].skinMin;
+    const skinMax = raceAverages[race].skinMax;
+
+    if(skinMin !== undefined && skinMax !== undefined){
+      if(skin.luminance < skinMin || skin.luminance > skinMax){
+        dist += 0.2;
+      } else {
+        dist -= 0.05;
+      }
+    }
+    // eye
+if(raceAverages[race].eye){
+  if(raceAverages[race].eye !== eyeInput.value){
+    dist += 0.15;
+  } else {
+    dist -= 0.05;
+  }
+}
+
+// hair
+if(raceAverages[race].hair){
+  if(raceAverages[race].hair !== hairInput.value){
+    dist += 0.15;
+  } else {
+    dist -= 0.05;
+  }
+}
+
+    // convert distance → similarity
+    const similarity = Math.pow(1 / (dist + 0.001), 3);
+
+    scores[race] = similarity;
+  }
+
+  // ─── NORMALIZE TO % ───
+  let total = Object.values(scores).reduce((a,b)=>a+b,0);
+
+  let result = [];
+
+  for(let race in scores){
+    result.push({
+      name: race,
+      percent: ((scores[race]/total)*100).toFixed(1)
+    });
+  }
+
+  // sort highest first
+  result.sort((a,b)=>b.percent - a.percent);
+
+  return result;
+}
+
+
+
+// ─────────────────────────────────────────────
+// SKIN DETECTION (YOUR STYLE FIXED)
+// ─────────────────────────────────────────────
+function detectSkin(){
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imageData.data;
+
+  let rTotal = 0, gTotal = 0, bTotal = 0, count = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+
+    let r = data[i];
+    let g = data[i + 1];
+    let b = data[i + 2];
+
+    // 🔥 normalize lighting (simple gamma correction)
+    r = Math.pow(r / 255, 0.8) * 255;
+    g = Math.pow(g / 255, 0.8) * 255;
+    b = Math.pow(b / 255, 0.8) * 255;
+
+    // 🔥 convert to YCbCr
+    const Y  =  0.299*r + 0.587*g + 0.114*b;
+    const Cb = 128 - 0.168736*r - 0.331264*g + 0.5*b;
+    const Cr = 128 + 0.5*r - 0.418688*g - 0.081312*b;
+
+    // 🔥 skin detection range (much more accurate)
+    if (
+      Cr > 135 && Cr < 180 &&
+      Cb > 85 && Cb < 135 &&
+      Y > 50
+    ) {
+      rTotal += r;
+      gTotal += g;
+      bTotal += b;
+      count++;
+    }
+  }
+
+  if (count < 500) {
+    return { hex: "#222", tone: "Unknown", confidence: 0 };
+  }
+
+  const r = Math.round(rTotal / count);
+  const g = Math.round(gTotal / count);
+  const b = Math.round(bTotal / count);
+
+  // 🔥 luminance (better perception)
+  const luminance = 0.2126*r + 0.7152*g + 0.0722*b;
+
+  console.log(luminance)
+
+  let tone = "Dark";
+
+  if (luminance > 200) tone = "Very Light";
+  else if (luminance > 160) tone = "Light";
+  else if (luminance > 120) tone = "Medium";
+  else if (luminance > 90) tone = "Brown";
+
+  const hex = "#" + [r, g, b]
+    .map(x => Math.round(x).toString(16).padStart(2, '0'))
+    .join('');
+
+  return {
+    hex,
+    tone,
+    luminance: luminance.toFixed(2),
+    confidence: Math.min(1, count / 5000)
+  };
+}
+function getEyeRegion(cx, cy, radius = 12){
+
+  const x = Math.max(0, cx - radius);
+  const y = Math.max(0, cy - radius);
+
+  const size = radius * 2;
+
+  return ctx.getImageData(x, y, size, size);
+}
+
+function detectEyeColorFromPoints(){
+
+  const leftEye = getEyeRegion(points[5].x, points[5].y);
+  const rightEye = getEyeRegion(points[6].x, points[6].y);
+
+  function analyze(region){
+
+    const data = region.data;
+
+    let rT=0,gT=0,bT=0,count=0;
+
+    for(let i=0;i<data.length;i+=4){
+
+      let r=data[i], g=data[i+1], b=data[i+2];
+
+      // ignore pupil (dark)
+      if(r<40 && g<40 && b<40) continue;
+
+      // ignore reflections
+      if(r>220 && g>220 && b>220) continue;
+
+      rT+=r; gT+=g; bT+=b;
+      count++;
+    }
+
+    if(count<20) return null;
+
+    return {
+      r:rT/count,
+      g:gT/count,
+      b:bT/count
+    };
+  }
+
+  const l = analyze(leftEye);
+  const r = analyze(rightEye);
+
+  if(!l && !r) return "Unknown";
+
+  const avg = {
+    r: ((l?.r||0)+(r?.r||0))/2,
+    g: ((l?.g||0)+(r?.g||0))/2,
+    b: ((l?.b||0)+(r?.b||0))/2
+  };
+
+  // 🧠 classification (better logic)
+  if(avg.r > avg.g && avg.r > avg.b){
+    if(avg.r > 120) return "Light Brown";
+    return "Dark Brown";
+  }
+
+  if(avg.b > avg.r && avg.b > avg.g){
+    return "Blue";
+  }
+
+  if(avg.g > avg.r && avg.g > avg.b){
+    return "Green";
+  }
+
+  return "Hazel / Mixed";
+}
+
+// ─────────────────────────────────────────────
+// SURGERYMAXX (RESTORED STYLE)
+// ─────────────────────────────────────────────
+function getSurgery(v){
+
+  let list=[];
+
+  if(v.FWHR < idealRanges.FWHR.min)
+    list.push("Zygomatic widening / cheekbone implants");
+
+  if(v.midface > idealRanges.midface.max)
+    list.push("LeFort 1 + CCW rotation");
+
+  if(v.canthalTilt < idealRanges.canthalTilt.min)
+    list.push("Canthoplasty");
+
+  if(v.eyeAspect < idealRanges.eyeAspect.min)
+    list.push("Blepharoplasty");
+
+  if(v.jawToCheekbone < idealRanges.jawToCheekbone.min)
+    list.push("Jaw angle implants");
+
+  if(v.noseToFaceWidth > idealRanges.noseToFaceWidth.max)
+    list.push("Alar base reduction");
+
+  if(v.chinHeightRatio < idealRanges.chinHeightRatio.min)
+    list.push("Sliding genioplasty");
+
+  if(v.symmetry > idealRanges.symmetry.max)
+    list.push("Facial asymmetry correction");
+
+  if(list.length===0)
+    list.push("No major surgery needed");
+
+  return list;
+}
+
+// ─────────────────────────────────────────────
+// SOFTMAX + HAIR
+// ─────────────────────────────────────────────
+function getSoftmax(v){
+
+  let tips=[];
+  let hair=[];
+
+  if(v.symmetry > idealRanges.symmetry.max)
+    tips.push("Light stubble to mask asymmetry");
+
+  if(v.FWHR < idealRanges.FWHR.min){
+    hair.push("High fade with volume top");
+    hair.push("Textured crop");
+  }
+
+  if(v.FWHR > idealRanges.FWHR.max){
+    hair.push("Medium layered sides");
+    hair.push("Side part taper");
+  }
+
+  return {tips, hair};
+}
+
+// ─────────────────────────────────────────────
+calcBtn.onclick = ()=>{
+
+  const v = calculateCoreRatios();
+  if(!v) return;
+
+  const skin = detectSkin();
+  const race = getClosestRace(v, skin);
+  const mixture = getRaceMixture(v, skin);
+  const eyeColor = detectEyeColorFromPoints();
+  const surgery = getSurgery(v);
+  const soft = getSoftmax(v);
+
+  result.innerHTML = `
+    <h3>Main Phenotype</h3>
+    <p>${race.name} (diff ${race.dist})</p>
+
+    <h3>DNA Breakdown</h3>
+    <ul>${mixture.map(x=>`<li>${x.name}: ${x.percent}%</li>`).join("")}</ul>
+
+    <h3>Skin</h3>
+    <p>${skin.hex} — ${skin.tone}</p>
+
+    <h3>Traits</h3>
+    <p>Eyes: ${eyeInput.value}</p>
+    <p>Hair: ${hairInput.value}</p>
+    <p>Detected Eye: ${eyeColor}</p>
+
+    <h3>Surgerymaxx</h3>
+    <ul>${surgery.map(x=>`<li>${x}</li>`).join("")}</ul>
+
+    <h3>Softmaxx</h3>
+    <ul>${soft.tips.map(x=>`<li>${x}</li>`).join("")}</ul>
+
+    <h3>Hair Suggestions</h3>
+    <ul>${soft.hair.map(x=>`<li>${x}</li>`).join("")}</ul>
+  `;
+
+  colorBox.style.background = skin.hex;
+};
+
+</script>
+</body>
+</html>
